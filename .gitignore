@@ -1,0 +1,13 @@
+*.out
+api_key.json
+coins.json
+jys.json
+nohup.out
+logs/*
+.env
+.DS_Store
+.idea
+.vscode
+.pytest_cache
+.pytest_cache
+

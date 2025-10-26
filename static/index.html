@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>链上交易监控中心</title>
+<link rel="stylesheet" href="/js/dashboard.css" />
+<script src="https://cdn.jsdelivr.net/npm/echarts/dist/echarts.min.js"></script>
+<script src="/js/dashboard.js"></script>
+</head>
+<body>
+<h2>链上交易监控中心</h2>
+
+<div id="filter-bar">
+  <select id="chainFilter">
+    <option value="ALL">All Chains</option>
+    <option value="ETH">ETH</option>
+    <option value="BSC">BSC</option>
+    <option value="SOL">SOL</option>
+  </select>
+</div>
+
+<table id="coinTable">
+  <thead>
+    <tr><th>币种</th><th>链</th><th>警报次数</th><th>最新类型</th><th>最新时间</th><th>操作</th></tr>
+  </thead>
+  <tbody></tbody>
+</table>
+
+<div id="expandArea" style="display:none;">
+  <h3 id="expandTitle"></h3>
+  <div id="chart" style="height:400px;"></div>
+  <table id="detailTable">
+    <thead><tr><th>类型</th><th>时间段</th><th>峰值</th></tr></thead>
+    <tbody></tbody>
+  </table>
+</div>
+
+</body>
+</html>

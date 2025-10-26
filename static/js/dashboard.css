@@ -1,0 +1,13 @@
+body { font-family: 'Segoe UI', sans-serif; background: #101820; color: #eee; margin: 20px; }
+h2 { margin-bottom: 15px; }
+#filter-bar select {
+  background: #202830; color: #eee; border: 1px solid #555;
+  padding: 6px 10px; border-radius: 5px; margin-bottom: 15px;
+}
+table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+th, td { padding: 8px; border-bottom: 1px solid #333; text-align: left; }
+tr:hover { background: #1e2633; }
+button { background: #007acc; border: none; color: white; padding: 4px 8px; border-radius: 4px; cursor: pointer; }
+button:hover { background: #00baff; }
+.muted { opacity: 0.4; text-decoration: line-through; }
+#expandArea { margin-top: 25px; padding: 10px; border-top: 1px solid #444; }

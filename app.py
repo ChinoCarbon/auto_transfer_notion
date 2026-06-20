@@ -285,13 +285,20 @@ def main_loop():
     print(f"检测到 {num_coins} 个合约，轮询间隔 {per_min} 分钟。")
 
     active_chains = {c.get("chainid", 1) for c in coins}
-    latest_blocks = {cid: get_latest_block_v2(cid) for cid in active_chains}
+    latest_blocks = {}
+    for cid in active_chains:
+        block = get_latest_block_v2(cid)
+        if block is None:
+            log_info(f"[WARN] chain={cid} 获取最新区块失败，3 秒后重试...")
+            time.sleep(3)
+            block = get_latest_block_v2(cid)
+        latest_blocks[cid] = block
     now = time.monotonic()
     states = {}
 
     for c in coins:
         cid = c.get("chainid", 1)
-        latest_block = latest_blocks.get(cid, 0)
+        latest_block = latest_blocks.get(cid) or 0
         offset = CHAIN_OFFSET.get(cid, 2000)
         start_block = max(0, latest_block - offset)
         states[c["address"].lower()] = {
@@ -318,9 +325,9 @@ def main_loop():
                     addr = c["address"].lower()
                     if addr not in states:
                         cid = c.get("chainid", 1)
-                        latest_block = latest_blocks.get(cid) or get_latest_block_v2(cid)
+                        latest_block = latest_blocks.get(cid) or get_latest_block_v2(cid) or 0
                         offset = CHAIN_OFFSET.get(cid, 2000)
-                        start_block = max(0, (latest_block or 0) - offset)
+                        start_block = max(0, latest_block - offset)
                         states[addr] = {
                             "coin": c["coin"],
                             "chain": c.get("chain", "ETH").upper(),

@@ -191,6 +191,19 @@ async function deleteCoin(address) {
   loadCoins();
 }
 
+async function syncCoinsFromExcel() {
+  if (!confirm("从 allcoins.xlsx 同步币表，并自动加入有合约地址的新币？")) return;
+  const res = await fetch("/coins/sync", {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({auto_add: true})
+  });
+  const result = await res.json();
+  if (!result.success) return alert("❌ 同步失败: " + (result.error || "未知错误"));
+  alert(`✅ 同步完成\nmerged_coins.xlsx 已更新\n自动加入 ${result.added_count} 个新币\n跳过 ${result.skipped_count} 个`);
+  loadCoins();
+}
+
 // ===================== 交易所管理 =====================
 async function loadExchanges() {
   document.getElementById("exchange-manager").style.display = "block";

@@ -1,36 +1,25 @@
-import pandas as pd
-import json
+import argparse
 
-# ---------- 1. 读取 Excel ----------
-excel_path = "allcoins.xlsx"
-df_excel = pd.read_excel(excel_path, header=None)
-coins_from_excel = df_excel.iloc[:, 1].astype(str).str.strip().tolist()  # 第二列
+from coin_sync import sync_all
 
-# ---------- 2. 读取 JSON ----------
-json_path = "coins.json"
-with open(json_path, "r", encoding="utf-8") as f:
-    data = json.load(f)
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="同步 allcoins.xlsx 与 coins.json")
+    parser.add_argument("--no-auto-add", action="store_true", help="仅更新 merged_coins.xlsx，不写入 coins.json")
+    args = parser.parse_args()
 
-df_json = pd.DataFrame(data)
+    result = sync_all(auto_add=not args.no_auto_add)
+    merge = result["merge"]
+    print(f"[OK] merged_coins.xlsx updated ({merge['output']})")
+    print(f"     matched={merge['matched']}, excel_new={merge['missing_from_json']}, resolved={merge['resolved_in_excel']}")
 
-# ---------- 3. 标准化 coin 名称（忽略大小写） ----------
-df_json["coin_lower"] = df_json["coin"].str.lower()
-coins_lower = [c.lower() for c in coins_from_excel]
-
-# ---------- 4. 分类 ----------
-# 两边都有的
-df_both = df_json[df_json["coin_lower"].isin(coins_lower)].copy()
-df_both = df_both.drop(columns=["coin_lower"])
-
-# 仅在 Excel 有的
-coins_only_excel = [c for c in coins_from_excel if c.lower() not in set(df_json["coin_lower"])]
-df_only_excel = pd.DataFrame({"coin": coins_only_excel})
-
-# ---------- 5. 合并 ----------
-result = pd.concat([df_both, df_only_excel], ignore_index=True)
-
-# ---------- 6. 导出 ----------
-result.to_excel("merged_coins.xlsx", index=False)
-
-print("✅ 处理完成，结果已保存到 merged_coins.xlsx")
-print(f"共有 {len(df_both)} 个匹配项（两边都有），{len(df_only_excel)} 个仅 Excel 中存在的币。")
+    if result["auto_add"]:
+        added = result["auto_add"]["added"]
+        skipped = result["auto_add"]["skipped"]
+        print(f"[OK] coins.json auto-added {len(added)} coins (total {result['auto_add']['total']})")
+        if added:
+            for c in added[:10]:
+                print(f"   + {c['coin']} ({c['chain']}) {c['address'][:20]}...")
+            if len(added) > 10:
+                print(f"   ... 还有 {len(added) - 10} 个")
+        if skipped:
+            print(f"   跳过 {len(skipped)} 个（无合约或原生币）")

@@ -1,6 +1,7 @@
 from flask import Flask, jsonify, send_from_directory, request
 import os, json
 from app import add_coin, remove_coin, add_exchange, remove_exchange
+from coin_sync import sync_all
 
 app = Flask(__name__, static_folder="static", static_url_path="/static")
 
@@ -58,6 +59,24 @@ def api_remove_coin():
     data = request.get_json(force=True)
     ok = remove_coin(data.get("address"))
     return jsonify({"success": ok})
+
+@app.route("/coins/sync", methods=["POST"])
+def api_sync_coins():
+    """从 allcoins.xlsx 同步并自动加入新币"""
+    data = request.get_json(silent=True) or {}
+    auto_add = data.get("auto_add", True)
+    try:
+        result = sync_all(auto_add=auto_add)
+        add_info = result.get("auto_add") or {}
+        return jsonify({
+            "success": True,
+            "merge": result["merge"],
+            "added_count": len(add_info.get("added", [])),
+            "added": add_info.get("added", []),
+            "skipped_count": len(add_info.get("skipped", [])),
+        })
+    except Exception as e:
+        return jsonify({"success": False, "error": str(e)}), 500
 
 # ========== 交易所列表 ==========
 @app.route("/exchanges", methods=["GET"])

@@ -4,6 +4,7 @@ coins.json
 jys.json
 nohup.out
 logs/*
+coingecko_cache.json
 .env
 .DS_Store
 .idea

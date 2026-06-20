@@ -306,9 +306,34 @@ def main_loop():
         }
 
     last_request_time = 0
+    last_coins_reload = time.monotonic()
+    COINS_RELOAD_INTERVAL = 300
     print("进入轮询主循环...")
     while True:
         try:
+            if time.monotonic() - last_coins_reload >= COINS_RELOAD_INTERVAL:
+                last_coins_reload = time.monotonic()
+                fresh = load_coins()
+                for c in fresh:
+                    addr = c["address"].lower()
+                    if addr not in states:
+                        cid = c.get("chainid", 1)
+                        latest_block = latest_blocks.get(cid) or get_latest_block_v2(cid)
+                        offset = CHAIN_OFFSET.get(cid, 2000)
+                        start_block = max(0, (latest_block or 0) - offset)
+                        states[addr] = {
+                            "coin": c["coin"],
+                            "chain": c.get("chain", "ETH").upper(),
+                            "address": addr,
+                            "chainid": cid,
+                            "last_block": start_block,
+                            "last_polled": time.monotonic() - per_min * 60,
+                            "timestamps": [],
+                            "interval_sec": per_min * 60,
+                        }
+                        active_chains.add(cid)
+                        log_info(f"[INFO] 热加载新币 {c['coin']} ({c.get('chain')})")
+
             latest_blocks = {cid: get_latest_block_v2(cid) for cid in active_chains}
 
             for s in states.values():

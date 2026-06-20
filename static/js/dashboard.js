@@ -2,6 +2,7 @@ document.addEventListener("DOMContentLoaded", () => {
   let allAlerts = [];
   let mutedCoins = new Set();
   let chart;
+  let currentSort = { key: 'count', asc: false };
 
   async function fetchAlerts() {
     const res = await fetch('/alerts');
@@ -22,7 +23,19 @@ document.addEventListener("DOMContentLoaded", () => {
       summary[a.coin].lastEnd = a.end;
     }
 
-    const sorted = Object.entries(summary).sort((a,b) => b[1].count - a[1].count);
+    const sorted = Object.entries(summary).sort((a, b) => {
+      const ai = a[1];
+      const bi = b[1];
+      if (currentSort.key === 'count') {
+        return currentSort.asc ? (ai.count - bi.count) : (bi.count - ai.count);
+      }
+      if (currentSort.key === 'lastEnd') {
+        const at = ai.lastEnd ? new Date(ai.lastEnd).getTime() : 0;
+        const bt = bi.lastEnd ? new Date(bi.lastEnd).getTime() : 0;
+        return currentSort.asc ? (at - bt) : (bt - at);
+      }
+      return 0;
+    });
     const tbody = document.querySelector("#coinTable tbody");
     tbody.innerHTML = sorted.map(([coin, info]) => `
       <tr data-coin="${coin}">
@@ -100,6 +113,124 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   document.getElementById("chainFilter").addEventListener("change", renderCoinTable);
+  const thCount = document.getElementById("thCount");
+  const thLastEnd = document.getElementById("thLastEnd");
+  if (thCount) {
+    thCount.style.cursor = 'pointer';
+    thCount.title = '点击排序';
+    thCount.addEventListener('click', () => {
+      if (currentSort.key === 'count') {
+        currentSort.asc = !currentSort.asc;
+      } else {
+        currentSort = { key: 'count', asc: false };
+      }
+      renderCoinTable();
+    });
+  }
+  if (thLastEnd) {
+    thLastEnd.style.cursor = 'pointer';
+    thLastEnd.title = '点击排序';
+    thLastEnd.addEventListener('click', () => {
+      if (currentSort.key === 'lastEnd') {
+        currentSort.asc = !currentSort.asc;
+      } else {
+        currentSort = { key: 'lastEnd', asc: false };
+      }
+      renderCoinTable();
+    });
+  }
   fetchAlerts();
   setInterval(fetchAlerts, 5000);
 });
+
+// ===================== 币种管理 =====================
+async function loadCoins() {
+  document.getElementById("coin-manager").style.display = "block";
+  document.getElementById("exchange-manager").style.display = "none";
+  const res = await fetch("/coins");
+  const data = await res.json();
+  const tbody = document.querySelector("#coin-table tbody");
+  tbody.innerHTML = "";
+  data.forEach(c => {
+    const row = document.createElement("tr");
+    row.innerHTML = `
+      <td>${c.coin}</td>
+      <td>${c.chain}</td>
+      <td>${c.chainid}</td>
+      <td>${c.address}</td>
+      <td><button onclick="deleteCoin('${c.address}')">删除</button></td>`;
+    tbody.appendChild(row);
+  });
+}
+
+async function addCoin() {
+  const coin = document.getElementById("coinName").value.trim();
+  const address = document.getElementById("coinAddr").value.trim();
+  const chain = document.getElementById("coinChain").value.trim();
+  const chainid = parseInt(document.getElementById("coinChainId").value.trim());
+  if (!coin || !address) return alert("请填写完整信息");
+  const res = await fetch("/coins", {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({coin, address, chain, chainid})
+  });
+  const result = await res.json();
+  if (result.success) alert("✅ 添加成功"); else alert("❌ 添加失败");
+  loadCoins();
+}
+
+async function deleteCoin(address) {
+  if (!confirm("确认删除该币？")) return;
+  const res = await fetch("/coins", {
+    method: "DELETE",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({address})
+  });
+  const result = await res.json();
+  if (result.success) alert("✅ 删除成功"); else alert("❌ 删除失败");
+  loadCoins();
+}
+
+// ===================== 交易所管理 =====================
+async function loadExchanges() {
+  document.getElementById("exchange-manager").style.display = "block";
+  document.getElementById("coin-manager").style.display = "none";
+  const res = await fetch("/exchanges");
+  const data = await res.json();
+  const tbody = document.querySelector("#exchange-table tbody");
+  tbody.innerHTML = "";
+  data.forEach(ex => {
+    const row = document.createElement("tr");
+    row.innerHTML = `
+      <td>${ex.label}</td>
+      <td><code>${ex.address}</code></td>
+      <td><button onclick="deleteExchange('${ex.address}')">删除</button></td>`;
+    tbody.appendChild(row);
+  });
+}
+
+async function addExchange() {
+  const label = document.getElementById("exLabel").value.trim();
+  const address = document.getElementById("exAddr").value.trim();
+  if (!label || !address) return alert("请填写完整信息");
+  const res = await fetch("/exchanges", {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({label, address})
+  });
+  const result = await res.json();
+  if (result.success) alert("✅ 添加成功"); else alert("❌ 添加失败");
+  loadExchanges();
+}
+
+async function deleteExchange(address) {
+  if (!confirm("确认删除该交易所？")) return;
+  const res = await fetch("/exchanges", {
+    method: "DELETE",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({address})
+  });
+  const result = await res.json();
+  if (result.success) alert("✅ 删除成功"); else alert("❌ 删除失败");
+  loadExchanges();
+}

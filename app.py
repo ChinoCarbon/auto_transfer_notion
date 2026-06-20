@@ -225,13 +225,11 @@ def pretty_print_alarm(coin_name, address, alarm, chainid):
         sigma = round(alarm.get("sigma", 0), 2)
         typ = alarm.get("type", "未知")
 
-        # 控制台输出
         log_alert(
             f"[{chainid}][{coin_name}] {start} ~ {end} "
             f"类型={typ} 峰值={max_sc} 均值={mu} σ={sigma}"
         )
 
-        # ✅ 构造 Telegram 消息
         msg = (
             f"📢 <b>{coin_name}</b> ({chainid})\n"
             f"<b>类型：</b>{typ}\n"
@@ -242,7 +240,6 @@ def pretty_print_alarm(coin_name, address, alarm, chainid):
         )
         send_telegram_message_async(msg)
 
-        # ✅ 写入日志文件
         data = {
             "chain": str(chainid),
             "coin": coin_name,
@@ -271,7 +268,6 @@ def pretty_print_alarm(coin_name, address, alarm, chainid):
 
     except Exception as e:
         log_info(f"[ERROR] pretty_print_alarm 异常: {e}")
-
 
 
 # ---------- 主循环 ----------
@@ -374,7 +370,108 @@ def main_loop():
             time.sleep(3)
 
 
-if __name__ == "__main__":
-    print("🚀 启动多链合约监控 v9 (多Key轮换 + 容错 + Telegram)...")
-    main_loop()
+# ==============================================
+# 💡 以下为新增部分：动态管理币种与交易所
+# ==============================================
+def safe_write_json(path, data):
+    """安全写入JSON文件"""
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=2)
+    os.replace(tmp, path)
 
+
+def add_coin(coin, address, chain="ETH", chainid=1):
+    """动态添加币种"""
+    if not coin or not address:
+        log_info("[WARN] 添加币失败：coin或address为空")
+        return False
+    try:
+        if os.path.exists(COINS_JSON):
+            with open(COINS_JSON, "r", encoding="utf-8") as f:
+                coins = json.load(f)
+        else:
+            coins = []
+
+        for c in coins:
+            if c["address"].lower() == address.lower():
+                log_info(f"[INFO] 币 {coin} 已存在，跳过添加")
+                return True
+
+        new_entry = {
+            "coin": coin,
+            "address": address,
+            "chain": chain.upper(),
+            "chainid": chainid
+        }
+        coins.append(new_entry)
+        safe_write_json(COINS_JSON, coins)
+        log_info(f"[INFO] 动态加入币 {coin} ({chain}:{address})")
+        return True
+    except Exception as e:
+        log_info(f"[ERROR] add_coin 异常: {e}")
+        return False
+
+
+def remove_coin(address):
+    """删除币种"""
+    try:
+        if not os.path.exists(COINS_JSON):
+            return False
+        with open(COINS_JSON, "r", encoding="utf-8") as f:
+            coins = json.load(f)
+        new_list = [c for c in coins if c["address"].lower() != address.lower()]
+        safe_write_json(COINS_JSON, new_list)
+        log_info(f"[INFO] 已移除币地址 {address}")
+        return True
+    except Exception as e:
+        log_info(f"[ERROR] remove_coin 异常: {e}")
+        return False
+
+
+def add_exchange(label, address):
+    """添加交易所地址"""
+    if not label or not address:
+        log_info("[WARN] 添加交易所失败：label或address为空")
+        return False
+    try:
+        if os.path.exists(JYS_JSON):
+            with open(JYS_JSON, "r", encoding="utf-8") as f:
+                jys = json.load(f)
+        else:
+            jys = []
+
+        for j in jys:
+            if j["address"].lower() == address.lower():
+                log_info(f"[INFO] 交易所 {label} 已存在，跳过添加")
+                return True
+
+        jys.append({"label": label, "address": address})
+        safe_write_json(JYS_JSON, jys)
+        log_info(f"[INFO] 动态加入交易所 {label} ({address})")
+        return True
+    except Exception as e:
+        log_info(f"[ERROR] add_exchange 异常: {e}")
+        return False
+
+
+def remove_exchange(address):
+    """删除交易所"""
+    try:
+        if not os.path.exists(JYS_JSON):
+            return False
+        with open(JYS_JSON, "r", encoding="utf-8") as f:
+            jys = json.load(f)
+        new_list = [j for j in jys if j["address"].lower() != address.lower()]
+        safe_write_json(JYS_JSON, new_list)
+        log_info(f"[INFO] 已移除交易所地址 {address}")
+        return True
+    except Exception as e:
+        log_info(f"[ERROR] remove_exchange 异常: {e}")
+        return False
+
+
+# ---------- 启动 ----------
+if __name__ == "__main__":
+    print("🚀 启动多链合约监控 v9")
+    main_loop()

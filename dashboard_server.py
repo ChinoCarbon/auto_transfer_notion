@@ -1,7 +1,9 @@
 from flask import Flask, jsonify, send_from_directory, request
 import os, json
-from app import add_coin, remove_coin, add_exchange, remove_exchange, ALERTS_JSON, BASE_DIR
+from app import add_coin, remove_coin, add_exchange, remove_exchange, ALERTS_JSON, BASE_DIR, read_alerts, ensure_alerts_file
 from coin_sync import sync_all
+
+ensure_alerts_file()
 
 app = Flask(__name__, static_folder="static", static_url_path="/static")
 
@@ -17,15 +19,7 @@ def serve_js(filename):
 # ========== 报警数据 ==========
 @app.route("/alerts")
 def alerts():
-    if not os.path.exists(ALERTS_JSON):
-        return jsonify([])
-    try:
-        with open(ALERTS_JSON, "r", encoding="utf-8") as f:
-            data = json.load(f)
-    except Exception as e:
-        print(f"[ERROR] 读取 alerts.json 失败: {e}", flush=True)
-        data = []
-    return jsonify(data)
+    return jsonify(read_alerts(repair=True))
 
 # ========== 币列表 ==========
 @app.route("/coins", methods=["GET"])
@@ -108,5 +102,5 @@ def api_remove_exchange():
 
 # ========== 启动 ==========
 if __name__ == "__main__":
-    print("✅ Dashboard running at http://localhost:5001")
+    print("Dashboard running at http://localhost:5001")
     app.run(host="0.0.0.0", port=5001, debug=True)

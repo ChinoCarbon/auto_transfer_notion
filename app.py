@@ -47,6 +47,52 @@ def log_alert(msg):
     print(f"[ALERT] {msg}", flush=True)
 
 
+def safe_write_json(path, data):
+    """安全写入 JSON 文件（先写 tmp 再原子替换）"""
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=2)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, path)
+
+
+def ensure_alerts_file():
+    """首次运行时自动创建 logs/alerts.json"""
+    os.makedirs(os.path.dirname(ALERTS_JSON), exist_ok=True)
+    if not os.path.exists(ALERTS_JSON) or os.path.getsize(ALERTS_JSON) == 0:
+        safe_write_json(ALERTS_JSON, [])
+
+
+def read_alerts(repair=True):
+    """读取警报列表；文件为空或损坏时可选自动修复为 []"""
+    ensure_alerts_file()
+    try:
+        with open(ALERTS_JSON, "r", encoding="utf-8") as f:
+            content = f.read().strip()
+        if not content:
+            if repair:
+                safe_write_json(ALERTS_JSON, [])
+            return []
+        data = json.loads(content)
+        if not isinstance(data, list):
+            raise json.JSONDecodeError("alerts.json 根节点不是数组", content, 0)
+        return data
+    except (json.JSONDecodeError, OSError) as e:
+        print(f"[WARN] alerts.json 无效，重置为 []: {e}", flush=True)
+        if repair:
+            safe_write_json(ALERTS_JSON, [])
+        return []
+
+
+def append_alert(entry):
+    """追加一条警报记录"""
+    logs = read_alerts(repair=True)
+    logs.append(entry)
+    safe_write_json(ALERTS_JSON, logs[-200:])
+
+
 # ---------- Telegram 异步 ----------
 executor = ThreadPoolExecutor(max_workers=4)
 def send_telegram_message_async(text):
@@ -250,22 +296,7 @@ def pretty_print_alarm(coin_name, address, alarm, chainid):
             "end": str(end),
             "volume": max_sc,
         }
-        os.makedirs(os.path.dirname(ALERTS_JSON), exist_ok=True)
-
-        try:
-            if os.path.exists(ALERTS_JSON) and os.path.getsize(ALERTS_JSON) > 0:
-                with open(ALERTS_JSON, "r", encoding="utf-8") as f:
-                    logs = json.load(f)
-            else:
-                logs = []
-        except json.JSONDecodeError:
-            logs = []
-
-        logs.append(data)
-        tmp_path = ALERTS_JSON + ".tmp"
-        with open(tmp_path, "w", encoding="utf-8") as f:
-            json.dump(logs[-200:], f, ensure_ascii=False, indent=2)
-        os.replace(tmp_path, ALERTS_JSON)
+        append_alert(data)
 
     except Exception as e:
         print(f"[ERROR] pretty_print_alarm 异常: {e}", flush=True)
@@ -404,16 +435,8 @@ def main_loop():
 
 
 # ==============================================
-# 💡 以下为新增部分：动态管理币种与交易所
+# 动态管理币种与交易所
 # ==============================================
-def safe_write_json(path, data):
-    """安全写入JSON文件"""
-    tmp = path + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False, indent=2)
-    os.replace(tmp, path)
-
-
 def add_coin(coin, address, chain="ETH", chainid=1):
     """动态添加币种"""
     if not coin or not address:
@@ -506,5 +529,9 @@ def remove_exchange(address):
 
 # ---------- 启动 ----------
 if __name__ == "__main__":
-    print("🚀 启动多链合约监控 v9")
+    ensure_alerts_file()
+    print("[START] multi-chain monitor v9")
+    print(f"[START] alerts file: {ALERTS_JSON}")
+    print(f"[START] coins file:  {COINS_JSON}")
+    print("[TIP] 查看日志: tail -f logs/app.log  (或 nohup 重定向到 logs/app.log)")
     main_loop()

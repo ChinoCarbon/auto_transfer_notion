@@ -4,20 +4,35 @@ document.addEventListener("DOMContentLoaded", () => {
   let chart;
   let currentSort = { key: 'count', asc: false };
 
+  const CHAIN_MAP = { "1": "ETH", "56": "BSC", "ETH": "ETH", "BSC": "BSC", "SOL": "SOL" };
+
+  function normalizeChain(val) {
+    return CHAIN_MAP[String(val)] || String(val);
+  }
+
   async function fetchAlerts() {
-    const res = await fetch('/alerts');
-    allAlerts = await res.json();
+    try {
+      const res = await fetch('/alerts');
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      allAlerts = await res.json();
+    } catch (e) {
+      console.error('加载警报失败:', e);
+      allAlerts = [];
+    }
     renderCoinTable();
   }
 
   function renderCoinTable() {
     const chain = document.getElementById("chainFilter").value;
-    const filtered = allAlerts.filter(a => chain === "ALL" || a.chain === chain);
+    const filtered = allAlerts.filter(a => {
+      if (chain === "ALL") return true;
+      return normalizeChain(a.chain) === chain;
+    });
 
     const summary = {};
     for (const a of filtered) {
       if (mutedCoins.has(a.coin)) continue;
-      summary[a.coin] = summary[a.coin] || { chain: a.chain, count: 0, lastType: a.type, lastEnd: a.end };
+      summary[a.coin] = summary[a.coin] || { chain: normalizeChain(a.chain), count: 0, lastType: a.type, lastEnd: a.end };
       summary[a.coin].count += 1;
       summary[a.coin].lastType = a.type;
       summary[a.coin].lastEnd = a.end;
@@ -37,6 +52,10 @@ document.addEventListener("DOMContentLoaded", () => {
       return 0;
     });
     const tbody = document.querySelector("#coinTable tbody");
+    if (sorted.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;color:#888;">暂无警报记录（共加载 ${allAlerts.length} 条原始数据）</td></tr>`;
+      return;
+    }
     tbody.innerHTML = sorted.map(([coin, info]) => `
       <tr data-coin="${coin}">
         <td>${coin}</td>

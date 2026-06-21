@@ -1,6 +1,6 @@
 from flask import Flask, jsonify, send_from_directory, request
 import os, json
-from app import add_coin, remove_coin, add_exchange, remove_exchange
+from app import add_coin, remove_coin, add_exchange, remove_exchange, ALERTS_JSON, BASE_DIR
 from coin_sync import sync_all
 
 app = Flask(__name__, static_folder="static", static_url_path="/static")
@@ -17,13 +17,13 @@ def serve_js(filename):
 # ========== 报警数据 ==========
 @app.route("/alerts")
 def alerts():
-    fpath = "logs/alerts.json"
-    if not os.path.exists(fpath):
+    if not os.path.exists(ALERTS_JSON):
         return jsonify([])
     try:
-        with open(fpath, "r", encoding="utf-8") as f:
+        with open(ALERTS_JSON, "r", encoding="utf-8") as f:
             data = json.load(f)
-    except Exception:
+    except Exception as e:
+        print(f"[ERROR] 读取 alerts.json 失败: {e}", flush=True)
         data = []
     return jsonify(data)
 
@@ -31,7 +31,7 @@ def alerts():
 @app.route("/coins", methods=["GET"])
 def list_coins():
     """获取当前监控币种"""
-    fpath = "coins.json"
+    fpath = os.path.join(BASE_DIR, "coins.json")
     if not os.path.exists(fpath):
         return jsonify([])
     try:
@@ -82,7 +82,7 @@ def api_sync_coins():
 @app.route("/exchanges", methods=["GET"])
 def list_exchanges():
     """获取当前交易所列表"""
-    fpath = "jys.json"
+    fpath = os.path.join(BASE_DIR, "jys.json")
     if not os.path.exists(fpath):
         return jsonify([])
     try:

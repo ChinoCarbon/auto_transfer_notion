@@ -10,9 +10,11 @@ from concurrent.futures import ThreadPoolExecutor
 from bisect import bisect_left, bisect_right, insort
 
 # ----------------- 配置 -----------------
-COINS_JSON = "coins.json"
-JYS_JSON = "jys.json"
-API_KEY_JSON = "api_key.json"
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+COINS_JSON = os.path.join(BASE_DIR, "coins.json")
+JYS_JSON = os.path.join(BASE_DIR, "jys.json")
+API_KEY_JSON = os.path.join(BASE_DIR, "api_key.json")
+ALERTS_JSON = os.path.join(BASE_DIR, "logs", "alerts.json")
 DAILY_REQUEST_LIMIT = 100_000
 
 TG_BOT_TOKEN = "7601987989:AAGd44OSyjEWlJYYMV5jT9UZcqgbHqy5SAo"
@@ -248,12 +250,11 @@ def pretty_print_alarm(coin_name, address, alarm, chainid):
             "end": str(end),
             "volume": max_sc,
         }
-        os.makedirs("logs", exist_ok=True)
-        fpath = "logs/alerts.json"
+        os.makedirs(os.path.dirname(ALERTS_JSON), exist_ok=True)
 
         try:
-            if os.path.exists(fpath) and os.path.getsize(fpath) > 0:
-                with open(fpath, "r", encoding="utf-8") as f:
+            if os.path.exists(ALERTS_JSON) and os.path.getsize(ALERTS_JSON) > 0:
+                with open(ALERTS_JSON, "r", encoding="utf-8") as f:
                     logs = json.load(f)
             else:
                 logs = []
@@ -261,13 +262,13 @@ def pretty_print_alarm(coin_name, address, alarm, chainid):
             logs = []
 
         logs.append(data)
-        tmp_path = fpath + ".tmp"
+        tmp_path = ALERTS_JSON + ".tmp"
         with open(tmp_path, "w", encoding="utf-8") as f:
             json.dump(logs[-200:], f, ensure_ascii=False, indent=2)
-        os.replace(tmp_path, fpath)
+        os.replace(tmp_path, ALERTS_JSON)
 
     except Exception as e:
-        log_info(f"[ERROR] pretty_print_alarm 异常: {e}")
+        print(f"[ERROR] pretty_print_alarm 异常: {e}", flush=True)
 
 
 # ---------- 主循环 ----------

@@ -1,9 +1,14 @@
 from flask import Flask, jsonify, send_from_directory, request
 import os, json
-from app import add_coin, remove_coin, add_exchange, remove_exchange, ALERTS_JSON, BASE_DIR, read_alerts, ensure_alerts_file
+from app import (
+    add_coin, remove_coin, add_exchange, remove_exchange,
+    ALERTS_JSON, ALERT_DEBUG_LOG, BASE_DIR,
+    read_alerts, ensure_alerts_file, log_alert_file, _file_stat,
+)
 from coin_sync import sync_all
 
 ensure_alerts_file()
+log_alert_file(f"dashboard 启动 cwd={os.getcwd()} ALERTS_JSON={ALERTS_JSON} stat={_file_stat(ALERTS_JSON)}")
 
 app = Flask(__name__, static_folder="static", static_url_path="/static")
 
@@ -19,7 +24,10 @@ def serve_js(filename):
 # ========== 报警数据 ==========
 @app.route("/alerts")
 def alerts():
-    return jsonify(read_alerts(repair=True))
+    data = read_alerts(repair=True)
+    if len(data) == 0:
+        log_alert_file(f"dashboard GET /alerts 返回空 path={ALERTS_JSON} stat={_file_stat(ALERTS_JSON)} cwd={os.getcwd()}")
+    return jsonify(data)
 
 # ========== 币列表 ==========
 @app.route("/coins", methods=["GET"])

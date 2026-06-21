@@ -6,6 +6,7 @@ import datetime
 import statistics
 import argparse
 import random
+import traceback
 from concurrent.futures import ThreadPoolExecutor
 from bisect import bisect_left, bisect_right, insort
 
@@ -15,6 +16,7 @@ COINS_JSON = os.path.join(BASE_DIR, "coins.json")
 JYS_JSON = os.path.join(BASE_DIR, "jys.json")
 API_KEY_JSON = os.path.join(BASE_DIR, "api_key.json")
 ALERTS_JSON = os.path.join(BASE_DIR, "logs", "alerts.json")
+ALERT_DEBUG_LOG = os.path.join(BASE_DIR, "logs", "alert_debug.log")
 DAILY_REQUEST_LIMIT = 100_000
 
 TG_BOT_TOKEN = "7601987989:AAGd44OSyjEWlJYYMV5jT9UZcqgbHqy5SAo"
@@ -47,22 +49,56 @@ def log_alert(msg):
     print(f"[ALERT] {msg}", flush=True)
 
 
+def log_alert_file(msg):
+    """警报文件读写专用日志，始终输出并追加到 logs/alert_debug.log"""
+    line = f"[{datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] {msg}"
+    print(f"[ALERT-LOG] {msg}", flush=True)
+    try:
+        os.makedirs(os.path.dirname(ALERT_DEBUG_LOG), exist_ok=True)
+        with open(ALERT_DEBUG_LOG, "a", encoding="utf-8") as f:
+            f.write(line + "\n")
+    except Exception as e:
+        print(f"[ALERT-LOG] 写 debug 日志失败: {e}", flush=True)
+
+
+def _file_stat(path):
+    if not os.path.exists(path):
+        return "不存在"
+    return f"size={os.path.getsize(path)}B mtime={datetime.datetime.fromtimestamp(os.path.getmtime(path))}"
+
+
 def safe_write_json(path, data):
     """安全写入 JSON 文件（先写 tmp 再原子替换）"""
-    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
-    tmp = path + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False, indent=2)
-        f.flush()
-        os.fsync(f.fileno())
-    os.replace(tmp, path)
+    log_alert_file(f"safe_write_json 开始 path={path} items={len(data) if isinstance(data, list) else 'n/a'} cwd={os.getcwd()}")
+    try:
+        parent = os.path.dirname(path) or "."
+        os.makedirs(parent, exist_ok=True)
+        log_alert_file(f"safe_write_json 目录就绪 parent={parent} writable={os.access(parent, os.W_OK)}")
+        tmp = path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False, indent=2)
+            f.flush()
+            os.fsync(f.fileno())
+        tmp_size = os.path.getsize(tmp)
+        os.replace(tmp, path)
+        final_size = os.path.getsize(path) if os.path.exists(path) else -1
+        log_alert_file(f"safe_write_json 完成 path={path} tmp_size={tmp_size} final_size={final_size} stat={_file_stat(path)}")
+        if final_size <= 2:
+            log_alert_file(f"safe_write_json 警告: 写入后文件过小 final_size={final_size}")
+    except Exception as e:
+        log_alert_file(f"safe_write_json 失败 path={path} err={e}\n{traceback.format_exc()}")
+        raise
 
 
 def ensure_alerts_file():
     """首次运行时自动创建 logs/alerts.json"""
     os.makedirs(os.path.dirname(ALERTS_JSON), exist_ok=True)
-    if not os.path.exists(ALERTS_JSON) or os.path.getsize(ALERTS_JSON) == 0:
+    if not os.path.exists(ALERTS_JSON):
         safe_write_json(ALERTS_JSON, [])
+        log_alert_file(f"ensure_alerts_file 新建 {ALERTS_JSON}")
+    elif os.path.getsize(ALERTS_JSON) == 0:
+        safe_write_json(ALERTS_JSON, [])
+        log_alert_file(f"ensure_alerts_file 空文件已修复 {ALERTS_JSON}")
 
 
 def read_alerts(repair=True):
@@ -72,6 +108,7 @@ def read_alerts(repair=True):
         with open(ALERTS_JSON, "r", encoding="utf-8") as f:
             content = f.read().strip()
         if not content:
+            log_alert_file(f"read_alerts 文件为空 path={ALERTS_JSON} repair={repair}")
             if repair:
                 safe_write_json(ALERTS_JSON, [])
             return []
@@ -80,7 +117,7 @@ def read_alerts(repair=True):
             raise json.JSONDecodeError("alerts.json 根节点不是数组", content, 0)
         return data
     except (json.JSONDecodeError, OSError) as e:
-        print(f"[WARN] alerts.json 无效，重置为 []: {e}", flush=True)
+        log_alert_file(f"read_alerts 无效，重置 repair={repair} err={e} stat={_file_stat(ALERTS_JSON)}")
         if repair:
             safe_write_json(ALERTS_JSON, [])
         return []
@@ -88,9 +125,19 @@ def read_alerts(repair=True):
 
 def append_alert(entry):
     """追加一条警报记录"""
-    logs = read_alerts(repair=True)
-    logs.append(entry)
-    safe_write_json(ALERTS_JSON, logs[-200:])
+    log_alert_file(f"append_alert 开始 coin={entry.get('coin')} chain={entry.get('chain')} path={ALERTS_JSON}")
+    try:
+        logs = read_alerts(repair=True)
+        log_alert_file(f"append_alert 读取现有 {len(logs)} 条")
+        logs.append(entry)
+        safe_write_json(ALERTS_JSON, logs[-200:])
+        verify = read_alerts(repair=False)
+        log_alert_file(f"append_alert 完成 写入后共 {len(verify)} 条 stat={_file_stat(ALERTS_JSON)}")
+        if len(verify) == 0:
+            log_alert_file("append_alert 警告: 写入后验证仍为空!")
+    except Exception as e:
+        log_alert_file(f"append_alert 失败 err={e}\n{traceback.format_exc()}")
+        raise
 
 
 # ---------- Telegram 异步 ----------
@@ -296,9 +343,12 @@ def pretty_print_alarm(coin_name, address, alarm, chainid):
             "end": str(end),
             "volume": max_sc,
         }
+        log_alert_file(f"pretty_print_alarm 准备写入 coin={coin_name} ALERTS_JSON={ALERTS_JSON}")
         append_alert(data)
+        log_alert_file(f"pretty_print_alarm 写入流程结束 coin={coin_name}")
 
     except Exception as e:
+        log_alert_file(f"pretty_print_alarm 异常 coin={coin_name} err={e}\n{traceback.format_exc()}")
         print(f"[ERROR] pretty_print_alarm 异常: {e}", flush=True)
 
 
@@ -531,7 +581,10 @@ def remove_exchange(address):
 if __name__ == "__main__":
     ensure_alerts_file()
     print("[START] multi-chain monitor v9")
-    print(f"[START] alerts file: {ALERTS_JSON}")
+    print(f"[START] cwd={os.getcwd()}")
+    print(f"[START] BASE_DIR={BASE_DIR}")
+    print(f"[START] alerts file: {ALERTS_JSON} ({_file_stat(ALERTS_JSON)})")
+    print(f"[START] debug log:   {ALERT_DEBUG_LOG}")
     print(f"[START] coins file:  {COINS_JSON}")
-    print("[TIP] 查看日志: tail -f logs/app.log  (或 nohup 重定向到 logs/app.log)")
+    print("[TIP] tail -f logs/alert_debug.log  或  tail -f logs/app.log")
     main_loop()

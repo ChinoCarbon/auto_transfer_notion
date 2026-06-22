@@ -1,6 +1,6 @@
 from flask import Flask, jsonify, send_from_directory, request
 import os, json
-from app import (
+from monitor_worker import (
     add_coin, remove_coin, add_exchange, remove_exchange,
     ALERTS_JSON, ALERT_DEBUG_LOG, BASE_DIR,
     read_alerts, ensure_alerts_file, log_alert_file, _file_stat,
